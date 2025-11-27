@@ -1,0 +1,552 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Rosa cinematográfica + Libro 3 hojas — Pro</title>
+<style>
+  /* ------------------------------------------------------------------
+     ESTILOS GLOBALES (preservados + ligeros ajustes para múltiples flippers)
+  ------------------------------------------------------------------ */
+  :root{
+    --bg-dark: #0f0f12;
+    --accent: #ff6b98;
+    --book-width: 880px;      /* ancho del libro total */
+    --book-height: 560px;     /* alto del libro */
+    --page-radius: 12px;
+    --spine-width: 18px;
+    --ui-fade: 0.92;
+  }
+  *{box-sizing:border-box}
+  html,body{height:100%;margin:0;font-family:Inter,ui-sans-serif,"Helvetica Neue",Arial;color:#222}
+  body{
+    background:var(--bg-dark);
+    overflow:hidden;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    -webkit-font-smoothing:antialiased;
+    -moz-osx-font-smoothing:grayscale;
+  }
+
+  /* parallax background overlay: imagen y gradiente para cine */
+  .bg{
+    position:fixed;inset:0;z-index:0;background-position:center;background-size:cover;background-repeat:no-repeat;filter:brightness(.92);
+    transition:transform 800ms cubic-bezier(.2,.9,.3,1);
+    transform-origin:center;
+  }
+  .bg::after{
+    content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(3,6,10,0.18),rgba(3,6,10,0.6));
+  }
+
+  /* Stage central */
+  .stage{position:relative;z-index:10;width:100%;height:100vh;display:flex;align-items:center;justify-content:center;pointer-events:none}
+
+  /* =============================== ROSA =============================== */
+  #rose-wrap{
+    position:absolute;left:50%;top:36%;transform:translate(-50%,-50%);z-index:40;pointer-events:auto;
+    width:420px;height:420px;display:flex;align-items:center;justify-content:center;
+    will-change:transform,opacity;
+  }
+  #rose-wrap .glow{
+    position:absolute;width:520px;height:520px;border-radius:999px;filter:blur(48px);opacity:.18;mix-blend-mode:screen;background:radial-gradient(circle at 45% 30%, rgba(255,90,140,0.25), transparent 40%), radial-gradient(circle at 60% 70%, rgba(255,200,220,0.08), transparent 40%);pointer-events:none;
+  }
+  #rose-svg{width:100%;height:100%;display:block;filter:drop-shadow(0 28px 60px rgba(0,0,0,0.55))}
+
+  /* Petals pool */
+  #petals{position:fixed;inset:0;pointer-events:none;z-index:38}
+
+  .petal{
+    position:absolute;border-radius:50%;background-size:cover;background-position:center;pointer-events:none;
+    will-change:left,top,transform,opacity;
+    filter:drop-shadow(0 10px 18px rgba(0,0,0,0.35));
+  }
+
+  /* =============================== LIBRO =============================== */
+  .book-scene{position:relative;z-index:30;width:var(--book-width);height:var(--book-height);perspective:2600px;pointer-events:auto;display:none}
+  .book{position:relative;width:100%;height:100%;transform-style:preserve-3d;user-select:none}
+
+  /* spine */
+  .spine{
+    position:absolute;left:calc(50% - var(--spine-width)/2);top:0;width:var(--spine-width);height:100%;
+    background:linear-gradient(90deg,#222,#111);border-radius:6px;z-index:80;box-shadow:inset -8px 0 28px rgba(0,0,0,0.6);
+  }
+
+  /* left base (contraportada) */
+  .left-base{
+    position:absolute;left:0;top:0;width:50%;height:100%;overflow:hidden;border-radius:var(--page-radius);
+    box-shadow:0 40px 80px rgba(0,0,0,0.55);background:#fff;
+  }
+  .left-base .cover{width:100%;height:100%;background-size:cover;background-position:center}
+
+  /* right base (visible al abrir) */
+  .right-base{
+    position:absolute;right:0;top:0;width:50%;height:100%;overflow:hidden;border-radius:var(--page-radius);
+    box-shadow:0 40px 80px rgba(0,0,0,0.55);background:#fff;
+  }
+  .right-base .cover{width:100%;height:100%;background-size:cover;background-position:center}
+
+  /* flipper: hoja que se voltea
+     ahora habrá múltiples flippers superpuestos; cada uno ocupa 50% width,
+     y tienen z-index dinámico para imitar apilamiento de hojas */
+  .flipper{
+    position:absolute;left:50%;top:0;width:50%;height:100%;transform-origin:left center;transform-style:preserve-3d;border-radius:var(--page-radius);overflow:hidden;
+    box-shadow:0 40px 90px rgba(0,0,0,0.45);
+    background:linear-gradient(180deg,#fff,#f4efe8);
+    cursor:grab;
+    user-select:none;
+  }
+  .flipper:active{cursor:grabbing}
+  .flipper .front, .flipper .back{
+    position:absolute;left:0;top:0;width:100%;height:100%;backface-visibility:hidden;background-size:cover;background-position:center;
+  }
+  .flipper .back{transform:rotateY(180deg);filter:brightness(.98)}
+  .flipper .edge{position:absolute;left:-24px;top:0;width:48px;height:100%;transform-origin:center;background:linear-gradient(90deg, rgba(0,0,0,0.2), rgba(255,255,255,0.02));pointer-events:none;mix-blend-mode:multiply;opacity:1}
+
+  /* page curl illusion (pseudo) */
+  .curl{
+    position:absolute;right:0;top:0;width:50%;height:100%;pointer-events:none;
+    background:linear-gradient(90deg, rgba(255,255,255,0.02), rgba(0,0,0,0.04));
+    mix-blend-mode:overlay;opacity:.9;border-radius:0 var(--page-radius) var(--page-radius) 0;
+  }
+
+  /* hint UI */
+  .hint{position:absolute;bottom:6%;left:50%;transform:translateX(-50%);z-index:220;padding:10px 14px;border-radius:999px;background:rgba(0,0,0,0.32);color:#fff;font-size:13px;backdrop-filter: blur(6px)}
+
+  /* responsive */
+  @media (max-width:980px){
+    :root{--book-width:92vw;--book-height:62vh}
+    #rose-wrap{top:28%}
+  }
+  @media (max-width:420px){
+    #rose-wrap{width:220px;height:220px}
+  }
+</style>
+</head>
+<body>
+
+  <!-- fondo (parallax) -->
+  <div id="bg" class="bg" aria-hidden="true"></div>
+
+  <div class="stage">
+    <!-- ROSA (SVG detallada generada por código) -->
+    <div id="rose-wrap" title="Clic para revelar el libro" role="button" tabindex="0" aria-pressed="false" aria-label="Rosa, clic para explotar">
+      <div class="glow" aria-hidden="true"></div>
+      <svg id="rose-svg" viewBox="0 0 800 800" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+        <defs>
+          <radialGradient id="rgrad1" cx="30%" cy="28%"><stop offset="0%" stop-color="#fff2f4"/><stop offset="50%" stop-color="#ff85a6"/><stop offset="100%" stop-color="#8a0028"/></radialGradient>
+          <radialGradient id="rgrad2" cx="50%" cy="42%"><stop offset="0%" stop-color="#ffe8ef"/><stop offset="60%" stop-color="#ff5a8a"/><stop offset="100%" stop-color="#6a001f"/></radialGradient>
+          <filter id="softBlur"><feGaussianBlur stdDeviation="3"/></filter>
+          <filter id="spec" x="-30%" y="-30%" width="160%" height="160%"><feSpecularLighting specularExponent="20" lighting-color="#fff"><fePointLight x="200" y="-200" z="200"/></feSpecularLighting></filter>
+        </defs>
+
+        <!-- composición volumétrica: varias capas de pétalos -->
+        <g transform="translate(400,360)">
+          <path d="M-140 -180 C -240 -170 -380 -50 -260 30 C -380 10 -420 160 -260 260 C -160 320 -20 360 60 300 C 160 220 144 160 220 120 C 160 80 120 20 160 -20 C 120 -60 80 -220 -140 -180 Z" fill="url(#rgrad1)" filter="url(#softBlur)" opacity="0.98"/>
+          <path d="M120 -200 C 60 -260 220 -120 300 -10 C 360 80 340 220 220 260 C 120 300 80 260 10 300 C -40 335 -120 320 -92 260 C -40 210 40 160 100 110 C 140 40 180 -80 100 -200 Z" fill="url(#rgrad2)" opacity="0.98"/>
+          <g>
+            <path d="M12 -30 C 44 -86 120 -118 166 -86 C 206 -60 186 -12 150 18 C 118 46 56 72 4 62 C -50 52 -28 16 4 -2 C 36 -20 8 -2 12 -30 Z" fill="#ffd9e6" opacity="0.97"/>
+            <path d="M20 10 C 48 -10 88 -22 116 -10 C 136 -2 132 22 106 44 C 76 68 40 58 10 44 C -26 26 -4 12 20 10 Z" fill="#ff6a96" opacity="0.98"/>
+            <ellipse cx="36" cy="26" rx="40" ry="50" fill="#ff235f" opacity="0.98"/>
+          </g>
+        </g>
+      </svg>
+    </div>
+
+    <!-- contenedor global para petalos -->
+    <div id="petals" aria-hidden="true"></div>
+
+    <!-- LIBRO: oculto inicialmente -->
+    <div class="book-scene" id="bookScene" aria-hidden="true">
+      <div class="book" role="application" aria-label="Libro interactivo">
+        <div class="spine" aria-hidden="true"></div>
+
+        <div class="left-base" id="leftBase">
+          <div class="cover" id="leftCover"></div>
+        </div>
+
+        <!-- MULTIPLES FLIPPERS (3 hojas / 6 páginas) -->
+        <!-- Hoja exterior (sheet 1): portada(front)=p1, back=p2 -->
+        <div class="flipper" id="flipper-1" data-sheet="1" style="z-index:150;">
+          <div class="front" id="f1-front"></div>
+          <div class="back" id="f1-back"></div>
+          <div class="edge"></div>
+        </div>
+
+        <!-- Hoja media (sheet 2): front=p3, back=p4 -->
+        <div class="flipper" id="flipper-2" data-sheet="2" style="z-index:140;">
+          <div class="front" id="f2-front"></div>
+          <div class="back" id="f2-back"></div>
+          <div class="edge"></div>
+        </div>
+
+        <!-- Hoja interior (sheet 3): front=p5, back=p6 (contraportada) -->
+        <div class="flipper" id="flipper-3" data-sheet="3" style="z-index:130;">
+          <div class="front" id="f3-front"></div>
+          <div class="back" id="f3-back"></div>
+          <div class="edge"></div>
+        </div>
+
+        <div class="right-base" id="rightBase">
+          <div class="cover" id="rightCover"></div>
+          <div class="curl"></div>
+        </div>
+
+      </div>
+
+      <div class="hint" id="hint">Haz clic o arrastra la página para pasarla</div>
+    </div>
+  </div>
+
+<script>
+/* =======================================================================================
+   CONFIG - PON AQUI TUS 6 IMÁGENES (página 1..6) y fondo.
+   PÁGINAS:
+     p1 = portada (página 1)
+     p2 = página 2 (reverso de hoja 1)
+     p3 = página 3 (frontal hoja 2)
+     p4 = página 4 (reverso hoja 2)
+     p5 = página 5 (frontal hoja 3)
+     p6 = contraportada (reverso hoja 3)
+   ======================================================================================= */
+const CONFIG = {
+  BACKGROUND_URL:    "https://i.imgur.com/Q3IIzX8.jpeg",
+  PAGES: [
+    "https://i.imgur.com/LmIy8J5.jpeg", // p1 portada
+    "https://i.imgur.com/CSmCBoK.jpeg", // p2
+    "https://i.imgur.com/1YBwD4M.png", // p3
+    "https://i.imgur.com/Sye9Qht.png", // p4
+    "https://i.imgur.com/ZAiNS0F.jpeg", // p5
+    "https://i.imgur.com/LwI47F8.jpeg"  // p6 contraportada
+  ]
+};
+/* ======================================================================================= */
+
+/* --------------------------
+   Inicialización DOM
+   -------------------------- */
+const bg = document.getElementById('bg');
+const roseWrap = document.getElementById('rose-wrap');
+const petalsRoot = document.getElementById('petals');
+const bookScene = document.getElementById('bookScene');
+const hint = document.getElementById('hint');
+
+const leftCover = document.getElementById('leftCover');
+const rightCover = document.getElementById('rightCover');
+
+// flippers references
+const flippers = [
+  {
+    el: document.getElementById('flipper-1'),
+    front: document.getElementById('f1-front'),
+    back:  document.getElementById('f1-back'),
+    sheetIndex: 1
+  },
+  {
+    el: document.getElementById('flipper-2'),
+    front: document.getElementById('f2-front'),
+    back:  document.getElementById('f2-back'),
+    sheetIndex: 2
+  },
+  {
+    el: document.getElementById('flipper-3'),
+    front: document.getElementById('f3-front'),
+    back:  document.getElementById('f3-back'),
+    sheetIndex: 3
+  }
+];
+
+/* aplicar imagen de fondo */
+bg.style.backgroundImage = `url('${CONFIG.BACKGROUND_URL ?? ""}')`;
+
+/* mapear imágenes a los flippers:
+   p1->flipper-1.front
+   p2->flipper-1.back
+   p3->flipper-2.front
+   p4->flipper-2.back
+   p5->flipper-3.front
+   p6->flipper-3.back (contraportada)
+   también actualizamos leftCover (contraportada visible por defecto) y rightCover (interior principal)
+*/
+function applyPageImages(){
+  const p = CONFIG.PAGES || [];
+  if(p[0]) flippers[0].front.style.backgroundImage = `url('${p[0]}')`;
+  if(p[1]) flippers[0].back.style.backgroundImage  = `url('${p[1]}')`;
+  if(p[2]) flippers[1].front.style.backgroundImage = `url('${p[2]}')`;
+  if(p[3]) flippers[1].back.style.backgroundImage  = `url('${p[3]}')`;
+  if(p[4]) flippers[2].front.style.backgroundImage = `url('${p[4]}')`;
+  if(p[5]) flippers[2].back.style.backgroundImage  = `url('${p[5]}')`;
+
+  // visual bases: left (contraportada) show p6; right show p2 or p3 depending closed state; default to p2 if exists
+  if(p[5]) leftCover.style.backgroundImage = `url('${p[5]}')`;
+  // right cover show p2 when closed (first interior) else will be updated by flipping logic
+  if(p[1]) rightCover.style.backgroundImage = `url('${p[1]}')`;
+}
+applyPageImages();
+
+/* ===========================
+   PRELOAD: para que no aparezca libro en blanco
+   =========================== */
+function preload(url){
+  return new Promise(res=>{
+    if(!url){ res(); return; }
+    const i=new Image(); i.onload=res; i.onerror=res; i.src=url;
+  });
+}
+(async function preloads(){
+  const arr = [CONFIG.BACKGROUND_URL, ...CONFIG.PAGES].filter(Boolean);
+  await Promise.all(arr.map(preload));
+  // ligera animación de entrada de la rosa
+  roseWrap.animate([{opacity:0, transform:'translate(-50%,-55%) scale(.96)'},{opacity:1, transform:'translate(-50%,-50%) scale(1)'}],{duration:700,easing:'cubic-bezier(.2,.9,.25,1)'});
+})();
+
+/* =======================================================================================
+   PETAL ENGINE (sin cambios funcionales)
+   ======================================================================================= */
+function petalDataURI(colors = ['#fff2f5','#ff7aa6']){
+  const svg = `<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'>
+    <defs><linearGradient id='g' x1='0' x2='1'><stop offset='0' stop-color='${colors[0]}'/><stop offset='1' stop-color='${colors[1]}'/></linearGradient></defs>
+    <path d='M40 6 C56 6 72 18 72 34 C72 54 56 68 40 76 C24 68 8 54 8 34 C8 18 24 6 40 6 Z' fill='url(#g)' stroke='#b2184a' stroke-opacity='0.12'/>
+  </svg>`;
+  return 'data:image/svg+xml;utf8,' + encodeURIComponent(svg);
+}
+const PETAL_URI = petalDataURI();
+class Petal {
+  constructor(x,y,scale,velX,velY,rotVel,uri){
+    this.el = document.createElement('div');
+    this.el.className = 'petal';
+    this.size = 40 * scale;
+    this.el.style.width = `${this.size}px`; this.el.style.height = `${this.size}px`;
+    this.x = x - this.size/2; this.y = y - this.size/2;
+    this.vx = velX; this.vy = velY;
+    this.rot = Math.random()*360; this.rvel = rotVel;
+    this.opacity = 1;
+    this.uri = uri;
+    this.life = 1.0; // fades to 0
+    this.el.style.left = `${this.x}px`; this.el.style.top = `${this.y}px`;
+    this.el.style.backgroundImage = `url('${this.uri}')`;
+    petalsRoot.appendChild(this.el);
+    this.alive = true;
+  }
+  step(dt){
+    const gravity = 280;
+    const drag = 0.998;
+    this.vy += gravity * dt;
+    this.vx *= drag; this.vy *= drag;
+    this.x += this.vx * dt; this.y += this.vy * dt;
+    this.rot += this.rvel * dt;
+    this.life -= 0.3 * dt;
+    this.opacity = Math.max(0, this.life);
+    this.el.style.left = `${this.x}px`;
+    this.el.style.top = `${this.y}px`;
+    this.el.style.transform = `rotate(${this.rot}deg) scale(${0.95 + 0.2*Math.sin(this.rot)})`;
+    this.el.style.opacity = `${this.opacity}`;
+    if(this.y > window.innerHeight + 200 || this.opacity <= 0.02){ this.destroy(); }
+  }
+  destroy(){ if(!this.alive) return; this.alive=false; try{ this.el.remove(); }catch(e){} }
+}
+const petalPool = [];
+let petalRAF = null;
+function startPetalLoop(){
+  let last = performance.now();
+  function loop(now){
+    const dt = Math.max(0, (now - last)/1000); last = now;
+    for(let i=petalPool.length-1;i>=0;i--){
+      const p = petalPool[i];
+      if(p.alive) p.step(dt); else petalPool.splice(i,1);
+    }
+    if(petalPool.length>0) petalRAF = requestAnimationFrame(loop); else petalRAF = null;
+  }
+  if(!petalRAF) petalRAF = requestAnimationFrame(loop);
+}
+function spawnPetals(cx,cy,count=80){
+  for(let i=0;i<count;i++){
+    const angle = Math.random()*Math.PI*2;
+    const speed = 160 + Math.random()*360;
+    const vx = Math.cos(angle)*speed + (Math.random()*80-40);
+    const vy = Math.sin(angle)*speed - (90 + Math.random()*140);
+    const scale = 0.6 + Math.random()*1.4;
+    const rvel = (Math.random()*360 - 180);
+    const p = new Petal(cx,cy,scale,vx,vy,rvel,PETAL_URI);
+    petalPool.push(p);
+  }
+  startPetalLoop();
+}
+
+/* ===========================
+   SECUENCIA: Click en rosa -> Explota -> Revela libro
+   =========================== */
+function explodeSequence(){
+  roseWrap.animate([
+    {transform:'translate(-50%,-50%) scale(1)', opacity:1},
+    {transform:'translate(-50%,-48%) scale(.86)', opacity:0.9},
+    {transform:'translate(-50%,-50%) scale(.6)', opacity:0}
+  ], {duration:520, easing:'cubic-bezier(.2,.9,.25,1)'});
+  setTimeout(()=>roseWrap.style.display='none',520);
+
+  const rect = document.getElementById('rose-svg').getBoundingClientRect();
+  const cx = rect.left + rect.width/2;
+  const cy = rect.top + rect.height/2;
+
+  spawnPetals(cx,cy,96);
+  setTimeout(()=>{ revealBook(); }, 700);
+}
+
+function revealBook(){
+  bookScene.style.display = 'block';
+  bookScene.setAttribute('aria-hidden','false');
+  bg.style.transition = 'transform 1000ms cubic-bezier(.2,.9,.25,1)';
+  bg.style.transform = 'scale(1.06) translateY(-20px)';
+
+  bookScene.animate([{transform:'scale(.96) translateY(40px)', opacity:0},{transform:'scale(1) translateY(0)', opacity:1}], {duration:740, easing:'cubic-bezier(.2,.9,.25,1)'});
+  hint.animate([{opacity:0},{opacity:1}], {duration:700, delay:600});
+  // focus first flipper for accessibility
+  flippers[0].el.setAttribute('tabindex','0');
+}
+
+/* bind click on rose */
+roseWrap.addEventListener('click', ()=>{ explodeSequence(); });
+roseWrap.addEventListener('keydown', (e)=>{ if(e.key === 'Enter' || e.key === ' '){ e.preventDefault(); explodeSequence(); } });
+
+/* =======================================================================================
+   MULTI-FLIPPER INTERACTION
+   - cada flipper tiene su propio drag, inertia, y z-index dinámico
+   - rotación: 0 (cerrado) .. -180 (completamente abierto)
+   - al interactuar, el flipper sube en z para estar sobre los demás
+   ======================================================================================= */
+
+function makeFlipperBehavior(flipObj){
+  const el = flipObj.el;
+  const front = flipObj.front;
+  const back = flipObj.back;
+  let dragging = false;
+  let startX = 0, lastX = 0, lastT = 0, velocityX = 0;
+  let currentRot = 0;
+  const maxRot = -180;
+  // ensure pointer events on flipper
+  el.style.pointerEvents = 'auto';
+
+  function applyRotationDeg(rot){
+    rot = Math.max(maxRot, Math.min(0, rot));
+    currentRot = rot;
+    el.style.transform = `translateZ(1px) rotateY(${rot}deg)`;
+    const norm = Math.abs(rot)/180;
+    // dynamic shading for realism
+    rightCover.style.boxShadow = `inset -40px 0 120px rgba(0,0,0,${0.06 + 0.5*norm}), 0 40px 80px rgba(0,0,0,0.55)`;
+    el.style.boxShadow = `0 ${12 + norm*36}px ${36 + norm*90}px rgba(0,0,0,${0.28 + norm*0.32})`;
+  }
+
+  function animateTo(rotTarget, duration=640){
+    el.style.transition = `transform ${duration}ms cubic-bezier(.22,.9,.25,1)`;
+    applyRotationDeg(rotTarget);
+    setTimeout(()=> el.style.transition = '', duration + 20);
+  }
+
+  // z-index bump helper
+  function bumpZ(){
+    // highest z-index among flippers plus small offset
+    let top = 100;
+    flippers.forEach(f=> {
+      const z = parseInt(f.el.style.zIndex || 0,10) || 0;
+      if(z > top) top = z;
+    });
+    el.style.zIndex = (top + 3);
+  }
+
+  el.addEventListener('pointerdown', (e)=>{
+    dragging = true;
+    startX = e.clientX;
+    lastX = startX;
+    lastT = performance.now();
+    velocityX = 0;
+    el.setPointerCapture(e.pointerId);
+    el.style.transition = '';
+    bumpZ();
+  });
+
+  window.addEventListener('pointermove', (e)=>{
+    if(!dragging) return;
+    const dx = e.clientX - startX;
+    const w = el.getBoundingClientRect().width || 1;
+    let rot = Math.max(maxRot, Math.min(0, -dx / (w) * 180));
+    applyRotationDeg(rot);
+    const now = performance.now();
+    const dt = (now - lastT)/1000;
+    if(dt>0){
+      velocityX = (e.clientX - lastX)/dt;
+      lastX = e.clientX; lastT = now;
+    }
+  });
+
+  window.addEventListener('pointerup', (e)=>{
+    if(!dragging) return;
+    dragging = false;
+    const w = el.getBoundingClientRect().width || 1;
+    const angularFromVel = - (velocityX / w) * 90;
+    let projected = currentRot + angularFromVel;
+    if(projected < -90) animateTo(maxRot); else animateTo(0);
+    // after release, slowly normalize z-index to base stack (so other flippers can be interacted)
+    setTimeout(()=>{
+      // base z per sheet (keeping original stacking: sheet1 outermost)
+      const baseZ = 150 - (flipObj.sheetIndex-1)*10;
+      el.style.zIndex = baseZ;
+    }, 700);
+  });
+
+  // click toggles (no drag)
+  el.addEventListener('click', (e)=>{
+    if(dragging) return;
+    if(Math.abs(currentRot) < 5) animateTo(maxRot); else animateTo(0);
+  });
+
+  // keyboard accessibility
+  el.addEventListener('keydown',(e)=>{
+    if(e.key === 'ArrowRight' || e.key === 'Enter'){ animateTo(maxRot); }
+    if(e.key === 'ArrowLeft' || e.key === 'Backspace'){ animateTo(0); }
+  });
+
+  // expose for other uses
+  flipObj.applyRotationDeg = applyRotationDeg;
+  flipObj.animateTo = animateTo;
+}
+
+// create behaviors for all flippers
+flippers.forEach(f => makeFlipperBehavior(f));
+
+/* =======================================================================================
+   CLEANUP + USABILITY
+   ======================================================================================= */
+window.addEventListener('resize', ()=>{
+  const list = Array.from(document.querySelectorAll('.petal'));
+  list.forEach(p=>p.remove());
+  petalPool.length = 0;
+});
+
+// idle demo (subtle)
+let idleTimer = null;
+function resetIdleTimer(){
+  if(idleTimer) clearTimeout(idleTimer);
+  idleTimer = setTimeout(()=> {
+    if(getComputedStyle(roseWrap).display !== 'none') return;
+    // gently nudge middle sheet if closed
+    const middle = flippers[1];
+    // check computed rotation by reading transform (best-effort)
+    if(bookScene.style.display === 'block'){
+      middle.animate([{transform:'translateZ(1px) rotateY(0deg)'},{transform:'translateZ(1px) rotateY(-40deg)'}], {duration:900, direction:'alternate', iterations:2});
+    }
+  }, 14000);
+}
+['mousemove','pointerdown','keydown','touchstart'].forEach(ev => window.addEventListener(ev, resetIdleTimer));
+resetIdleTimer();
+
+/* =======================================================================================
+   FIN - la página ya tiene:
+     - Rosa cinematográfica intacta
+     - Motor de pétalos intacto
+     - Libro con 3 hojas (6 páginas) que puedes asignar en CONFIG.PAGES
+     - Cada hoja es independiente y se puede arrastrar/voltear con física
+   ======================================================================================= */
+
+</script>
+</body>
+</html>
